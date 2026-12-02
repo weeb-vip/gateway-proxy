@@ -13,7 +13,7 @@ require (
 	github.com/spf13/cobra v1.5.0
 	github.com/stretchr/testify v1.11.1
 	github.com/weeb-vip/go-metrics-lib v1.0.3
-	github.com/weeb-vip/go-tracing-lib v1.0.0
+	github.com/weeb-vip/go-tracing-lib v1.0.1
 	go.opentelemetry.io/otel v1.38.0
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc v1.38.0
 	go.opentelemetry.io/otel/sdk v1.38.0

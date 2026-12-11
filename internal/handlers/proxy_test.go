@@ -89,3 +89,38 @@ func TestGetProxy(t *testing.T) {
 func getPointer[T any](input T) *T {
 	return &input
 }
+
+func TestIdentityHeadersCannotBeSupplied(t *testing.T) {
+	proxyURL, _ := url.Parse("http://localhost:8080")
+	spoofed := func() *http.Request {
+		r := httptest.NewRequest("POST", "/graphql", nil)
+		r.Header.Set("x-user-id", "victim")
+		r.Header.Set("x-token-purpose", "spoofed")
+		r.Header.Set("x-raw-token", "spoofed")
+		return r
+	}
+	for _, mode := range []string{"both", "cookie", "header"} {
+		t.Run("no token, auth mode "+mode, func(t *testing.T) {
+			r := spoofed()
+			handlers.GetProxy(&config.Config{ProxyURL: proxyURL, AuthMode: mode}, mockParser{}).Director(r)
+			assert.Empty(t, r.Header.Values("x-user-id"))
+			assert.Empty(t, r.Header.Values("x-token-purpose"))
+			assert.Empty(t, r.Header.Values("x-raw-token"))
+		})
+	}
+	t.Run("a token that does not parse", func(t *testing.T) {
+		r := spoofed()
+		r.Header.Set("Authorization", "Bearer not-a-jwt")
+		handlers.GetProxy(&config.Config{ProxyURL: proxyURL}, mockParser{err: fmt.Errorf("bad token")}).Director(r)
+		assert.Empty(t, r.Header.Values("x-user-id"))
+		assert.Empty(t, r.Header.Values("x-raw-token"))
+	})
+	t.Run("a valid token replaces the supplied value", func(t *testing.T) {
+		r := spoofed()
+		r.Header.Set("Authorization", "Bearer good")
+		sub := "real-user"
+		handlers.GetProxy(&config.Config{ProxyURL: proxyURL}, mockParser{token: &jwt.ParsedJWT{Subject: &sub}}).Director(r)
+		assert.Equal(t, []string{"real-user"}, r.Header.Values("x-user-id"))
+		assert.Empty(t, r.Header.Values("x-token-purpose"))
+	})
+}

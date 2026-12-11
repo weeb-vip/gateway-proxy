@@ -160,7 +160,11 @@ func getMinimumDuration(askedDuration time.Duration, minimumDuration time.Durati
 func getJWTParser(cfg *config.Config) (jwt.Parser, error) {
 	fetcher := keys.NewFetcher(cfg.GraphQLEndpoint)
 
-	p, err := poller.Keys(fetcher)
+	p, err := poller.KeysWithOptions(fetcher, poller.Options{
+		MissRefetchMinInterval:  time.Duration(cfg.KeysMissRefetchMinIntervalSeconds) * time.Second,
+		NegativeCacheTTL:        time.Duration(cfg.KeysNegativeCacheTTLSeconds) * time.Second,
+		NegativeCacheMaxEntries: int(cfg.KeysNegativeCacheMaxEntries),
+	})
 	if err != nil {
 		return nil, err
 	}

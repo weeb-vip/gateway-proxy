@@ -97,6 +97,7 @@ func TestIdentityHeadersCannotBeSupplied(t *testing.T) {
 		r.Header.Set("x-user-id", "victim")
 		r.Header.Set("x-token-purpose", "spoofed")
 		r.Header.Set("x-raw-token", "spoofed")
+		r.Header.Set("x-user-roles", "admin")
 		return r
 	}
 	for _, mode := range []string{"both", "cookie", "header"} {
@@ -106,6 +107,7 @@ func TestIdentityHeadersCannotBeSupplied(t *testing.T) {
 			assert.Empty(t, r.Header.Values("x-user-id"))
 			assert.Empty(t, r.Header.Values("x-token-purpose"))
 			assert.Empty(t, r.Header.Values("x-raw-token"))
+			assert.Empty(t, r.Header.Values("x-user-roles"))
 		})
 	}
 	t.Run("a token that does not parse", func(t *testing.T) {
@@ -114,6 +116,7 @@ func TestIdentityHeadersCannotBeSupplied(t *testing.T) {
 		handlers.GetProxy(&config.Config{ProxyURL: proxyURL}, mockParser{err: fmt.Errorf("bad token")}).Director(r)
 		assert.Empty(t, r.Header.Values("x-user-id"))
 		assert.Empty(t, r.Header.Values("x-raw-token"))
+		assert.Empty(t, r.Header.Values("x-user-roles"))
 	})
 	t.Run("a valid token replaces the supplied value", func(t *testing.T) {
 		r := spoofed()
@@ -122,5 +125,55 @@ func TestIdentityHeadersCannotBeSupplied(t *testing.T) {
 		handlers.GetProxy(&config.Config{ProxyURL: proxyURL}, mockParser{token: &jwt.ParsedJWT{Subject: &sub}}).Director(r)
 		assert.Equal(t, []string{"real-user"}, r.Header.Values("x-user-id"))
 		assert.Empty(t, r.Header.Values("x-token-purpose"))
+		assert.Empty(t, r.Header.Values("x-user-roles"), "a token without roles grants none")
+	})
+}
+
+func TestUserRolesHeader(t *testing.T) {
+	proxyURL, _ := url.Parse("http://localhost:8080")
+	direct := func(parser jwt.Parser, mutate func(r *http.Request)) *http.Request {
+		r := httptest.NewRequest("POST", "/graphql", nil)
+		r.Header.Set("x-user-roles", "admin,superuser")
+		if mutate != nil {
+			mutate(r)
+		}
+		handlers.GetProxy(&config.Config{ProxyURL: proxyURL}, parser).Director(r)
+		return r
+	}
+	bearer := func(r *http.Request) { r.Header.Set("Authorization", "Bearer good") }
+	sub := "user-1"
+
+	t.Run("a valid token with roles sets them comma-separated", func(t *testing.T) {
+		r := direct(mockParser{token: &jwt.ParsedJWT{Subject: &sub, Roles: []string{"admin", "other"}}}, bearer)
+		assert.Equal(t, []string{"admin,other"}, r.Header.Values("x-user-roles"))
+		assert.Equal(t, "user-1", r.Header.Get("x-user-id"))
+	})
+	t.Run("a valid token without roles strips the supplied header", func(t *testing.T) {
+		r := direct(mockParser{token: &jwt.ParsedJWT{Subject: &sub}}, bearer)
+		assert.Empty(t, r.Header.Values("x-user-roles"))
+		assert.Equal(t, "user-1", r.Header.Get("x-user-id"))
+	})
+	t.Run("a valid token whose roles claim was malformed strips the supplied header", func(t *testing.T) {
+		// The parser reduces a malformed claim to no roles.
+		r := direct(mockParser{token: &jwt.ParsedJWT{Subject: &sub, Roles: []string{}}}, bearer)
+		assert.Empty(t, r.Header.Values("x-user-roles"))
+		assert.Equal(t, "user-1", r.Header.Get("x-user-id"))
+	})
+	t.Run("an invalid token strips the supplied header", func(t *testing.T) {
+		r := direct(mockParser{err: fmt.Errorf("bad token")}, bearer)
+		assert.Empty(t, r.Header.Values("x-user-roles"))
+		assert.Empty(t, r.Header.Values("x-user-id"))
+	})
+	t.Run("no token strips the supplied header", func(t *testing.T) {
+		r := direct(mockParser{}, nil)
+		assert.Empty(t, r.Header.Values("x-user-roles"))
+	})
+	t.Run("a supplied header in another case is stripped too", func(t *testing.T) {
+		r := direct(mockParser{token: &jwt.ParsedJWT{Subject: &sub}}, func(r *http.Request) {
+			r.Header["X-USER-ROLES"] = []string{"admin"}
+			r.Header.Add("X-User-Roles", "root")
+			bearer(r)
+		})
+		assert.Empty(t, r.Header.Values("x-user-roles"))
 	})
 }

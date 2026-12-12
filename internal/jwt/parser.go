@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/golang-jwt/jwt/v4"
 	"github.com/weeb-vip/gateway-proxy/internal/poller"
+	"strings"
 )
 
 func (p parser) Parse(token string) (*ParsedJWT, error) {
@@ -21,7 +22,34 @@ func (p parser) Parse(token string) (*ParsedJWT, error) {
 		Subject:  &claims.Subject,
 		Audience: &claims.Audience[0],
 		Purpose:  claims.Purpose,
+		Roles:    normalizeRoles(claims.Roles),
 	}, nil
+}
+
+// normalizeRoles turns the raw roles claim into a clean list. Anything but
+// a JSON array yields no roles; entries that are not non-empty strings are
+// skipped; names are trimmed, lowercased and deduplicated. Commas are
+// dropped too, since the list travels as one comma-separated header.
+func normalizeRoles(raw any) []string {
+	list, ok := raw.([]any)
+	if !ok {
+		return nil
+	}
+	var roles []string
+	seen := map[string]bool{}
+	for _, entry := range list {
+		name, ok := entry.(string)
+		if !ok {
+			continue
+		}
+		name = strings.ToLower(strings.TrimSpace(name))
+		if name == "" || strings.Contains(name, ",") || seen[name] {
+			continue
+		}
+		seen[name] = true
+		roles = append(roles, name)
+	}
+	return roles
 }
 
 func (p parser) keyFunc(token *jwt.Token) (any, error) {

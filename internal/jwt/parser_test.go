@@ -107,3 +107,32 @@ func TestNewParser(t *testing.T) {
 func generateTestJWTCredentials(ttl time.Duration, subject string, purpose string, kid *string, nbf *time.Duration) (string, error) {
 	return generateValidJWT(keyPair.PrivateKey, ttl, subject, purpose, kid, nbf)
 }
+
+func TestParserRoles(t *testing.T) {
+	keyManager := signingKeys{k: keyPair.PublicKey, kid: "my-kid"}
+	cases := []struct {
+		name  string
+		extra map[string]any
+		want  []string
+	}{
+		{"no roles claim", nil, nil},
+		{"roles are lowercased and deduplicated in order", map[string]any{"roles": []any{"Admin", "editor", "ADMIN", " editor "}}, []string{"admin", "editor"}},
+		{"empty array", map[string]any{"roles": []any{}}, nil},
+		{"roles is a string, not an array", map[string]any{"roles": "admin"}, nil},
+		{"roles is an object", map[string]any{"roles": map[string]any{"admin": true}}, nil},
+		{"roles is null", map[string]any{"roles": nil}, nil},
+		{"non-string, empty and comma entries are skipped", map[string]any{"roles": []any{1, true, nil, "", "a,b", map[string]any{}, []any{"x"}, "mod"}}, []string{"mod"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			token, err := generateJWTWithExtraClaims(keyPair.PrivateKey, "my-kid", tc.extra)
+			assert.NoError(t, err)
+
+			claims, err := jwt.NewParser(keyManager).Parse(token)
+
+			assert.NoError(t, err, "a bad roles claim must not invalidate the token")
+			assert.Equal(t, "sub", *claims.Subject)
+			assert.Equal(t, tc.want, claims.Roles)
+		})
+	}
+}

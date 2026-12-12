@@ -90,3 +90,19 @@ func buildClaims(ttl time.Duration, sub string, purpose string, nbf *time.Durati
 		"purpose": purpose,
 	}
 }
+
+// generateJWTWithExtraClaims signs a valid, kid-bearing token whose claims
+// are the usual test claims plus extra (extra wins on a clash).
+func generateJWTWithExtraClaims(signingKey string, kid string, extra jwt.MapClaims) (string, error) {
+	signKey, err := jwt.ParseRSAPrivateKeyFromPEM([]byte(signingKey))
+	if err != nil {
+		return "", err
+	}
+	claims := buildClaims(time.Second*10, "sub", "purpose", nil)
+	for k, v := range extra {
+		claims[k] = v
+	}
+	token := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
+	token.Header["kid"] = kid
+	return token.SignedString(signKey)
+}

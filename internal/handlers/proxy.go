@@ -40,7 +40,7 @@ func GetProxy(config *config.Config, jwtParser jwt.Parser) *httputil.ReverseProx
 // signed in"), and the router forwards every request header, so a value a
 // client sent must never survive to the router: it is removed before
 // anything else, and only a token that parses puts it back.
-var identityHeaders = []string{"x-user-id", "x-token-purpose", "x-raw-token"}
+var identityHeaders = []string{"x-user-id", "x-token-purpose", "x-raw-token", "x-user-roles"}
 
 func stripIdentityHeaders(request *http.Request) {
 	for _, h := range identityHeaders {
@@ -103,6 +103,9 @@ func addJWTData(request *http.Request, parser jwt.Parser, authMode string) {
 	}
 	if info.Purpose != nil {
 		request.Header.Set("x-token-purpose", *info.Purpose)
+	}
+	if len(info.Roles) > 0 {
+		request.Header.Set("x-user-roles", strings.Join(info.Roles, ","))
 	}
 	request.Header.Add("x-raw-token", token)
 }

@@ -35,7 +35,7 @@ This is a Go HTTP reverse proxy service ("smokey") that acts as an authenticatio
 
 3. **Reverse Proxy** (`internal/handlers/proxy.go`)
    - Proxies requests to configured backend (default: apollo-router:4000)
-   - Adds custom headers: `x-user-id`, `x-token-purpose`, `x-raw-token`, `x-remote-ip`, `x-user-agent`
+   - Adds custom headers: `x-user-id`, `x-token-purpose`, `x-raw-token`, `x-user-roles`, `x-remote-ip`, `x-user-agent`
    - Strips/modifies original headers like User-Agent and x-forwarded-for
    - Optionally overrides Origin header
 
